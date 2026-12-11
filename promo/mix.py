@@ -9,7 +9,7 @@ from audio_synth import SR, music, sfx_track, add, save
 vo_dir, ai_audio, out = sys.argv[1], sys.argv[2], sys.argv[3]
 TOTAL = 24.7
 # section starts (must match render.py TIMELINE)
-CUTS = [3.6, 4.9, 6.2, 7.5, 8.8, 10.8, 12.3, 13.6, 14.3, 15.6, 16.9, 17.5, 18.8, 19.7]
+CUTS = [3.6, 4.9, 6.2, 7.5, 8.8, 10.8, 12.1, 13.3, 14.6, 15.8, 17.0, 18.1, 19.7]
 OUTRO = 19.7
 
 USER = sys.argv[4] if len(sys.argv) > 4 else None
@@ -51,9 +51,9 @@ duck = 1 - 0.55 * np.clip(envv / 0.08, 0, 1)
 duck = np.convolve(duck, np.ones(SR // 10) / (SR // 10), "same")
 mus = mus * duck * 0.55
 
-events = [("swoosh", c) for c in CUTS] + [("impact", 3.6), ("impact", 10.8), ("impact", OUTRO),
-          ("pop", 4.5), ("pop", 6.6), ("pop", 7.4), ("portal", OUTRO + 2.6), ("impact", OUTRO + 2.7)]
-sfx = sfx_track(TOTAL, events) * 0.18  # transitions kept quiet (user feedback)
+# only two soft accents: the drop into real footage and the logo reveal (no per-cut swooshes)
+events = [("impact", 3.6), ("portal", OUTRO + 2.6)]
+sfx = sfx_track(TOTAL, events) * 0.15
 
 # original AI-insert sound design (whoosh + shimmer) at intro and outro
 sr, ai = wavfile.read(ai_audio)
@@ -62,8 +62,8 @@ if ai.ndim > 1:
     ai = ai.mean(1)
 ai = resample_poly(ai, SR, sr)
 fade = np.ones(len(ai))
-add(sfx, ai[:int(3.6 * SR)] * np.minimum(1, np.linspace(3.6, 0, int(3.6 * SR)) / 0.3) * 0.55, 0)
-add(sfx, ai * 0.5, OUTRO)
+add(sfx, ai[:int(3.6 * SR)] * np.minimum(1, np.linspace(3.6, 0, int(3.6 * SR)) / 0.3) * 0.25, 0)
+add(sfx, ai * 0.22, OUTRO)
 
 mix = vo * 1.0 + mus + sfx
 mix = np.tanh(mix * 1.1) * 0.92

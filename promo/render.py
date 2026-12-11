@@ -10,6 +10,8 @@ OUT = sys.argv[3]
 
 def src(tag):
     import glob
+    if tag.startswith("/"):
+        return tag
     return glob.glob(f"{SRC}/*{tag}*")[0]
 
 AI = "lv__"
@@ -20,27 +22,29 @@ GRADE = {  # per-source exposure fixes
     "8761": "eq=contrast=1.05:saturation=1.1",
     AI: "null",
 }
+P3D = sys.argv[4]  # dir with ray-traced 3D planet shots (render3d.py)
+PA, PB = f"{P3D}/planetA.mp4", f"{P3D}/planetB.mp4"
+GRADE[PA] = GRADE[PB] = "null"
 
 # (kind, source, start-in-source, duration, options)
 TIMELINE = [
     ("clip", AI, 0.0, 3.6, {"push": 0.0, "tag": "intro"}),
     # --- Кадр 2: announcement
-    ("clip", "8834", 0.2, 1.3, {"flash": True}),
+    ("clip", "8834", 0.2, 1.3, {"dissolve": True}),
     ("clip", "8755", 0.0, 1.3, {}),
     ("clip", "8823", 0.3, 1.3, {}),
     ("clip", "8755", 4.4, 1.3, {}),
     ("clip", "8761", 0.3, 2.0, {}),
     # --- Кадр 3: emotions
-    ("clip", "8834", 1.3, 1.5, {"flash": True}),
-    ("clip", "8755", 2.8, 1.3, {}),
-    ("warp", None, 0, 0.7, {}),
-    ("clip", "8761", 2.3, 1.3, {}),
-    ("clip", "8834", 2.4, 1.3, {}),
-    ("clip", AI, 0.0, 0.6, {"zoom": 1.35}),
-    ("clip", "8823", 3.0, 1.3, {}),
-    ("clip", "8834", 5.6, 0.9, {}),
+    ("clip", "8834", 1.3, 1.3, {"dissolve": True}),
+    ("clip", "8755", 2.8, 1.2, {}),
+    ("clip", PA, 0.0, 1.3, {"dissolve": True}),
+    ("clip", "8761", 2.3, 1.2, {"dissolve": True}),
+    ("clip", "8834", 2.4, 1.2, {}),
+    ("clip", PB, 0.0, 1.1, {"dissolve": True}),
+    ("clip", "8823", 3.0, 1.6, {"dissolve": True}),
     # --- Кадр 4: finale
-    ("clip", AI, 0.0, 4.0, {"push": 0.0, "flash": True, "tag": "outro"}),
+    ("clip", AI, 0.0, 4.0, {"push": 0.0, "dissolve": True, "tag": "outro"}),
     ("hold", AI, 3.95, 1.0, {"tag": "outro"}),
 ]
 
@@ -200,7 +204,7 @@ def overlays(frame, t, starts):
         pop(k2a + 3.0, T_ALL, 1180)
         pop(k2a + 3.8, T_PRICE, 1390)
     # finale: logo + CTA
-    fs = starts[14]
+    fs = starts[[s[4].get("tag") for s in TIMELINE].index("outro")]
     if t >= fs + 2.7:
         p = (t - (fs + 2.7)) / 0.5
         paste(frame, T_LOGO, W / 2, 380, 0.6 + 0.4 * ease_out_back(p), min(1, p * 2))
@@ -223,6 +227,7 @@ enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_f
                         "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium",
                         "-crf", "17", "-pix_fmt", "yuv420p", OUT], stdin=subprocess.PIPE)
 gi = 0
+prev = None
 for si, (kind, tag, ss, dur, opt) in enumerate(TIMELINE):
     n = int(round(dur * FPS))
     if kind == "clip":
@@ -232,35 +237,29 @@ for si, (kind, tag, ss, dur, opt) in enumerate(TIMELINE):
     for i in range(n):
         t = gi / FPS
         lt = i / FPS
-        is_ai = tag == AI or kind == "warp"
+        is_ai = tag in (AI, PA, PB) or kind == "warp"
         if kind == "warp":
             f = warp_frame(lt, dur)
         else:
             img = frames[i]
             if kind == "hold":
                 z = 1.0 + 0.04 * lt
-            elif tag == AI:
+            elif is_ai:
                 z = opt.get("zoom", 1.0)
             else:
-                z = 1.03 + 0.07 * lt / dur
-            # punch-in at every cut
-            if i < 5 and si > 0:
-                z *= 1 + 0.18 * (1 - i / 5) ** 2
+                z = 1.03 + 0.07 * lt / dur   # gentle push-in, clean cuts
             img = zoom(img, z)
             f = img.astype(np.float32) / 255
             if not is_ai:
                 f = f * TINT * VIG + sparkles(t) * 0.55
-            # chromatic glitch at cuts
-            if i < 4 and si > 0:
-                s = int(14 * (1 - i / 4))
-                f[..., 0] = np.roll(f[..., 0], s, 1)
-                f[..., 2] = np.roll(f[..., 2], -s, 1)
-        # flashes: into big section changes, plus a light one at every cut
-        if si > 0 and i < 6:
-            amt = (0.9 if opt.get("flash") else 0.25) * (1 - i / 6) ** 2
-            f = f + amt * np.array([0.85, 0.95, 1.0])
-        if si + 1 < len(TIMELINE) and TIMELINE[si + 1][4].get("flash") and i >= n - 4:
-            f = f + 0.5 * ((i - (n - 4)) / 4) ** 2
+        # soft dissolve at section changes / around the 3D shots (no flashes)
+        ND = 8
+        if opt.get("dissolve") and si > 0 and i < ND and prev is not None:
+            k = (i + 1) / (ND + 1)
+            k = k * k * (3 - 2 * k)
+            f = prev * (1 - k) + f * k
+        if i == n - 1:
+            prev = f.copy()
         overlays(f, t, starts)
         if t > TOTAL - 0.35:
             f *= max(0, (TOTAL - t) / 0.35) * 0.7 + 0.3

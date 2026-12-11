@@ -100,7 +100,7 @@ def music(total, bpm=124):
         k += 1
     # intro riser
     ris = bandsweep_noise(drop, 300, 9000, seed=1) * np.linspace(0, 1, int(drop * SR)) ** 2
-    add(mix, ris * 0.35, 0)
+    add(mix, ris * 0.1, 0)
     # drums + bass from drop until the final hit
     end_groove = total - 4.6
     i = 0
@@ -121,7 +121,7 @@ def music(total, bpm=124):
     # breakdown riser into final
     rr = 2.0
     ris2 = bandsweep_noise(rr, 400, 10000, seed=7) * np.linspace(0, 1, int(rr * SR)) ** 2
-    add(mix, ris2 * 0.3, end_groove - rr + 0.3)
+    add(mix, ris2 * 0.08, end_groove - rr + 0.3)
     # final big chord
     fl = int(4.6 * SR)
     fin = sum(saw(note(m), fl) for m in [57, 64, 69, 72, 76, 81]) / 6
