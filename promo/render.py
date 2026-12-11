@@ -20,6 +20,7 @@ GRADE = {  # per-source exposure fixes
     "8755": "eq=contrast=1.08:saturation=1.2",
     "8823": "eq=contrast=1.1:saturation=1.25:gamma=1.1",
     "8761": "eq=contrast=1.05:saturation=1.1",
+    "8792": "eq=brightness=0.04:gamma=1.3:contrast=1.1:saturation=1.25",
     AI: "null",
 }
 P3D = sys.argv[4]  # dir with ray-traced 3D planet shots (render3d.py)
@@ -33,7 +34,7 @@ TIMELINE = [
     ("clip", "8834", 0.2, 1.3, {"dissolve": True}),
     ("clip", "8755", 0.0, 1.3, {}),
     ("clip", "8823", 0.3, 1.3, {}),
-    ("clip", "8755", 4.4, 1.3, {}),
+    ("clip", "8792", 0.9, 1.3, {}),
     ("clip", "8761", 0.3, 2.0, {}),
     # --- Кадр 3: emotions
     ("clip", "8834", 1.3, 1.3, {"dissolve": True}),
