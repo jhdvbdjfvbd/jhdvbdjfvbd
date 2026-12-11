@@ -40,7 +40,7 @@ mus = mus * duck * 0.55
 
 events = [("swoosh", c) for c in CUTS] + [("impact", 3.6), ("impact", 10.2), ("impact", OUTRO),
           ("pop", 4.5), ("pop", 6.6), ("pop", 7.4), ("portal", OUTRO + 2.6), ("impact", OUTRO + 2.7)]
-sfx = sfx_track(TOTAL, events) * 0.6
+sfx = sfx_track(TOTAL, events) * 0.18  # transitions kept quiet (user feedback)
 
 # original AI-insert sound design (whoosh + shimmer) at intro and outro
 sr, ai = wavfile.read(ai_audio)
