@@ -44,6 +44,10 @@ namespace PatientAppointments
                     case "7": AddAppointment(); break;
                     case "8": DatabaseInfo(); break;
                     case "9":
+                        _service.Syntax = _service.Syntax == LinqSyntax.Method ? LinqSyntax.Query : LinqSyntax.Method;
+                        Color($"Енді сұраныстар {SyntaxName} арқылы орындалады.", ConsoleColor.Green);
+                        break;
+                    case "10":
                         _showSql = !_showSql;
                         Color(_showSql ? "SQL сұранысы көрсетіледі." : "SQL сұранысы көрсетілмейді.", ConsoleColor.Green);
                         break;
@@ -52,7 +56,7 @@ namespace PatientAppointments
                         Console.WriteLine("Бағдарлама аяқталды. Сау болыңыз!");
                         return;
                     default:
-                        Color("Қате таңдау! 0–9 аралығындағы санды енгізіңіз.", ConsoleColor.Red);
+                        Color("Қате таңдау! 0–10 аралығындағы санды енгізіңіз.", ConsoleColor.Red);
                         break;
                 }
                 Pause();
@@ -68,6 +72,7 @@ namespace PatientAppointments
             Color("╚══════════════════════════════════════════════════════════╝", ConsoleColor.Cyan);
             Color($"  Дерекқор қосылды: {ClinicContext.DbPath}", ConsoleColor.Green);
             Color($"  Кестелер: Doctors ({d}), Patients ({p}), Appointments ({a})", ConsoleColor.Green);
+            Color($"  LINQ синтаксисі: {SyntaxName}", ConsoleColor.Magenta);
             Console.WriteLine();
             Console.WriteLine("  1. Барлық пациенттер тізімі");
             Console.WriteLine("  2. Дәрігерлер және олардың пациенттері");
@@ -77,7 +82,8 @@ namespace PatientAppointments
             Console.WriteLine("  6. Белгілі бір күннен кейін келген пациенттер");
             Console.WriteLine("  7. Жаңа пациентті қабылдауға жазу");
             Console.WriteLine("  8. Дерекқор кестелерін көру (Doctors, Patients)");
-            Console.WriteLine($"  9. SQL сұранысын көрсету: {(_showSql ? "ҚОСУЛЫ" : "өшірулі")}");
+            Console.WriteLine($"  9. LINQ синтаксисін ауыстыру   [қазір: {SyntaxName}]");
+            Console.WriteLine($" 10. SQL сұранысын көрсету      [{(_showSql ? "қосулы" : "өшірулі")}]");
             Console.WriteLine("  0. Шығу");
             Console.WriteLine(new string('─', 60));
         }
@@ -291,6 +297,9 @@ namespace PatientAppointments
             return n == 0 ? null : doctors[n - 1];
         }
 
+        private static string SyntaxName =>
+            _service.Syntax == LinqSyntax.Method ? "Method Syntax" : "Query Syntax";
+
         private static string DoctorTitle(Doctor? d) => d == null ? "барлық дәрігерлер" : $"{d.FullName} ({d.Specialty})";
 
         /// <summary>
@@ -305,6 +314,10 @@ namespace PatientAppointments
                 Color("Сұраныс бойынша пациенттер табылмады.", ConsoleColor.DarkGray);
             else
                 PrintRows(list, hideDoctor);
+
+            // Қолданылған LINQ сұранысының C# коды
+            Color($"\n--- Қолданылған LINQ сұраныс ({SyntaxName}) ---", ConsoleColor.Magenta);
+            Color(_service.LastCode, ConsoleColor.Magenta);
 
             if (_showSql)
             {
