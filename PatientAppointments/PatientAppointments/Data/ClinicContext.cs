@@ -4,7 +4,8 @@ using PatientAppointments.Models;
 namespace PatientAppointments.Data
 {
     /// <summary>
-    /// Емхана дерекқоры (SQLite). Файл: clinic.db — бағдарлама жанында автоматты құрылады.
+    /// Емхана дерекқоры (SQLite). Файл: Database/clinic.db — жоба бумасында тұрады
+    /// (Visual Studio-да Solution Explorer → Database бумасында көрінеді).
     /// </summary>
     public class ClinicContext : DbContext
     {
@@ -12,7 +13,23 @@ namespace PatientAppointments.Data
         public DbSet<Patient> Patients => Set<Patient>();
         public DbSet<Appointment> Appointments => Set<Appointment>();
 
-        public static string DbPath => Path.Combine(AppContext.BaseDirectory, "clinic.db");
+        public static string DbPath { get; } = FindDbPath();
+
+        /// <summary>
+        /// Жоба бумасын (.csproj жатқан жерді) іздеп, Database/clinic.db жолын қайтарады.
+        /// Табылмаса — бағдарлама жанындағы Database бумасы.
+        /// </summary>
+        private static string FindDbPath()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !dir.GetFiles("*.csproj").Any())
+                dir = dir.Parent;
+
+            string root = dir?.FullName ?? AppContext.BaseDirectory;
+            string dbDir = Path.Combine(root, "Database");
+            Directory.CreateDirectory(dbDir);
+            return Path.Combine(dbDir, "clinic.db");
+        }
 
         protected override void OnConfiguring(DbContextOptionsBuilder options)
             => options.UseSqlite($"Data Source={DbPath}");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using PatientAppointments.Data;
 using PatientAppointments.Models;
 using PatientAppointments.Services;
@@ -14,6 +15,7 @@ namespace PatientAppointments
     internal class Program
     {
         private static ClinicContext _db = null!;
+        private static bool _showSql = true;   // SQL сұранысын көрсету
         private static AppointmentService _service = null!;
 
         private static void Main()
@@ -41,12 +43,16 @@ namespace PatientAppointments
                     case "6": Task4_AfterDate(); break;
                     case "7": AddAppointment(); break;
                     case "8": DatabaseInfo(); break;
+                    case "9":
+                        _showSql = !_showSql;
+                        Color(_showSql ? "SQL сұранысы көрсетіледі." : "SQL сұранысы көрсетілмейді.", ConsoleColor.Green);
+                        break;
                     case "0":
                         _db.Dispose();
                         Console.WriteLine("Бағдарлама аяқталды. Сау болыңыз!");
                         return;
                     default:
-                        Color("Қате таңдау! 0–8 аралығындағы санды енгізіңіз.", ConsoleColor.Red);
+                        Color("Қате таңдау! 0–9 аралығындағы санды енгізіңіз.", ConsoleColor.Red);
                         break;
                 }
                 Pause();
@@ -60,7 +66,8 @@ namespace PatientAppointments
             Color("╔══════════════════════════════════════════════════════════╗", ConsoleColor.Cyan);
             Color("║     ЕМХАНА: ПАЦИЕНТТЕРДІҢ ҚАБЫЛДАУ КҮНДЕРІН БАҚЫЛАУ      ║", ConsoleColor.Cyan);
             Color("╚══════════════════════════════════════════════════════════╝", ConsoleColor.Cyan);
-            Color($"  База: {d} дәрігер, {p} пациент, {a} қабылдау", ConsoleColor.DarkGray);
+            Color($"  Дерекқор қосылды: {ClinicContext.DbPath}", ConsoleColor.Green);
+            Color($"  Кестелер: Doctors ({d}), Patients ({p}), Appointments ({a})", ConsoleColor.Green);
             Console.WriteLine();
             Console.WriteLine("  1. Барлық пациенттер тізімі");
             Console.WriteLine("  2. Дәрігерлер және олардың пациенттері");
@@ -69,7 +76,8 @@ namespace PatientAppointments
             Console.WriteLine("  5. Қабылдау күндері бойынша сұрыптау");
             Console.WriteLine("  6. Белгілі бір күннен кейін келген пациенттер");
             Console.WriteLine("  7. Жаңа пациентті қабылдауға жазу");
-            Console.WriteLine("  8. Дерекқор туралы / базаны бастапқы күйге қайтару");
+            Console.WriteLine("  8. Дерекқор кестелерін көру (Doctors, Patients)");
+            Console.WriteLine($"  9. SQL сұранысын көрсету: {(_showSql ? "ҚОСУЛЫ" : "өшірулі")}");
             Console.WriteLine("  0. Шығу");
             Console.WriteLine(new string('─', 60));
         }
@@ -156,20 +164,14 @@ namespace PatientAppointments
         private static void Task3_Sort()
         {
             Color("Қабылдау күндері бойынша сұрыптау", ConsoleColor.Yellow);
-            Console.WriteLine("  Қай аралықты сұрыптау керек? Шектеу қажет болмаса — Enter басыңыз.");
-            Console.WriteLine("  Тек бір күн керек болса, екі жерге де сол күнді жазыңыз.");
-            DateTime? from = ReadOptionalDate("  Қай күннен бастап (мыс: 01.12.2026): ");
-            DateTime? to = ReadOptionalDate("  Қай күнге дейін  (мыс: 15.12.2026): ");
+            Console.WriteLine("  Тек сіз жазған аралықтағы қабылдаулар күні мен уақыты бойынша реттеліп шығады.");
+            Console.WriteLine("  Бір ғана күн керек болса, екі жерге де сол күнді жазыңыз.");
+            DateTime from = ReadDate("  Қай күннен бастап (мыс: 01.12.2026): ");
+            DateTime to = ReadDate("  Қай күнге дейін  (мыс: 10.12.2026): ");
             if (from > to) (from, to) = (to, from);
             var doctor = ChooseDoctor();
 
-            string range = (from, to) switch
-            {
-                (null, null) => "барлық күндер",
-                (not null, null) => $"{from:dd.MM.yyyy} бастап",
-                (null, not null) => $"{to:dd.MM.yyyy} дейін",
-                _ => from == to ? $"{from:dd.MM.yyyy}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy}"
-            };
+            string range = from == to ? $"{from:dd.MM.yyyy}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy}";
             var result = _service.SortByDate(from, to, doctor?.Id);
             PrintTable($"Күні бойынша сұрыпталған ({range}) — {DoctorTitle(doctor)}", result, hideDoctor: doctor != null);
         }
@@ -250,6 +252,21 @@ namespace PatientAppointments
             Console.WriteLine($"Файл: {ClinicContext.DbPath}");
             Console.WriteLine($"Кестелер: Doctors ({d}), Patients ({p}), Appointments ({a})");
             Console.WriteLine();
+
+            Color("--- Doctors (Дәрігерлер) кестесі ---", ConsoleColor.Yellow);
+            Console.WriteLine($"{"Id",3} | {"FullName",-20} | {"Specialty",-12} | Cabinet");
+            foreach (var doc in _db.Doctors.OrderBy(x => x.Id))
+                Console.WriteLine($"{doc.Id,3} | {doc.FullName,-20} | {doc.Specialty,-12} | {doc.Cabinet}");
+
+            Console.WriteLine();
+            Color("--- Patients (Пациенттер) кестесі ---", ConsoleColor.Yellow);
+            Console.WriteLine($"{"Id",3} | {"FullName",-22} | {"Age",3} | Phone");
+            foreach (var pt in _db.Patients.OrderBy(x => x.Id))
+                Console.WriteLine($"{pt.Id,3} | {pt.FullName,-22} | {pt.Age,3} | {pt.Phone}");
+
+            Console.WriteLine();
+            Console.WriteLine("Appointments (қабылдаулар) кестесін көру үшін мәзірдің 1-пунктін таңдаңыз.");
+            Console.WriteLine();
             string s = Ask("Базаны бастапқы күйге қайтару керек пе? Қосылған жазбалар өшеді (иә/жоқ): ");
             if (s.Equals("иә", StringComparison.OrdinalIgnoreCase) || s.Equals("ия", StringComparison.OrdinalIgnoreCase))
             {
@@ -276,15 +293,28 @@ namespace PatientAppointments
 
         private static string DoctorTitle(Doctor? d) => d == null ? "барлық дәрігерлер" : $"{d.FullName} ({d.Specialty})";
 
-        private static void PrintTable(string title, List<Appointment> list, bool hideDoctor = false)
+        /// <summary>
+        /// Сұранысты базада орындап, нәтижесін кесте түрінде шығарады
+        /// және базаға жіберілген SQL сұранысын көрсетеді.
+        /// </summary>
+        private static void PrintTable(string title, IQueryable<Appointment> query, bool hideDoctor = false)
         {
+            List<Appointment> list = query.ToList();   // ← сұраныс осы жерде базада орындалады
             Color($"=== {title} ===", ConsoleColor.Yellow);
             if (list.Count == 0)
-            {
                 Color("Сұраныс бойынша пациенттер табылмады.", ConsoleColor.DarkGray);
-                return;
-            }
+            else
+                PrintRows(list, hideDoctor);
 
+            if (_showSql)
+            {
+                Color("\n--- Базаға жіберілген SQL сұраныс ---", ConsoleColor.DarkCyan);
+                Color(query.ToQueryString(), ConsoleColor.DarkGray);
+            }
+        }
+
+        private static void PrintRows(List<Appointment> list, bool hideDoctor)
+        {
             string header = $"{"№",4} | {"Қабылдау",-16} | {"Пациент",-22} | {"Жас",3}";
             if (!hideDoctor) header += $" | {"Дәрігер",-18} | {"Мамандық",-11}";
             header += " | Шағымы";
@@ -315,17 +345,6 @@ namespace PatientAppointments
             {
                 if (TryParseDate(Ask(prompt), out DateTime d)) return d;
                 Color("Күн форматы қате! Мысалы: 03.12.2026", ConsoleColor.Red);
-            }
-        }
-
-        private static DateTime? ReadOptionalDate(string prompt)
-        {
-            while (true)
-            {
-                string s = Ask(prompt);
-                if (s == "") return null;
-                if (TryParseDate(s, out DateTime d)) return d;
-                Color("Күн форматы қате! Мысалы: 03.12.2026 (немесе бос қалдырыңыз)", ConsoleColor.Red);
             }
         }
 

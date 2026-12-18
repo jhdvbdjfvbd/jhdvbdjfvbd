@@ -6,6 +6,7 @@ namespace PatientAppointments.Services
 {
     /// <summary>
     /// Дерекқорға жіберілетін LINQ сұраныстары: Where(), OrderBy(), ThenBy().
+    /// Әдістер IQueryable қайтарады — EF Core оны SQL сұранысына айналдырып, базада орындайды.
     /// Әр сұраныста doctorId берілсе — тек сол дәрігердің пациенттері,
     /// null болса — барлық дәрігерлердің пациенттері шығады.
     /// </summary>
@@ -18,14 +19,21 @@ namespace PatientAppointments.Services
         /// <summary>Барлық сұраныстардың негізі: қабылдаулар + пациент + дәрігер, қажет болса дәрігер бойынша сүзу.</summary>
         private IQueryable<Appointment> Query(int? doctorId)
         {
-            return _db.Appointments
+            var query = _db.Appointments
                 .AsNoTracking()
                 .Include(a => a.Patient)
-                .Include(a => a.Doctor)
-                .Where(a => doctorId == null || a.DoctorId == doctorId);
+                .Include(a => a.Doctor);
+
+            // Дәрігер таңдалса — ТЕК сол дәрігердің қабылдаулары
+            return doctorId == null ? query : query.Where(a => a.DoctorId == doctorId);
         }
 
         // ---------------- Дәрігерлер ----------------
+
+        public List<Patient> GetPatients()
+        {
+            return _db.Patients.AsNoTracking().OrderBy(p => p.FullName).ToList();
+        }
 
         public List<Doctor> GetDoctors()
         {
@@ -50,23 +58,21 @@ namespace PatientAppointments.Services
         // ---------------- Тапсырмалар ----------------
 
         /// <summary>Барлық пациенттер (қабылдаулар) тізімі.</summary>
-        public List<Appointment> GetAll(int? doctorId)
+        public IQueryable<Appointment> GetAll(int? doctorId)
         {
             return Query(doctorId)
                 .OrderBy(a => a.Date)
-                .ThenBy(a => a.Patient.FullName)
-                .ToList();
+                .ThenBy(a => a.Patient.FullName);
         }
 
         /// <summary>1-тапсырма. Белгілі бір күнде қабылдауға келген пациенттер.</summary>
-        public List<Appointment> GetByDate(DateTime date, int? doctorId)
+        public IQueryable<Appointment> GetByDate(DateTime date, int? doctorId)
         {
             DateTime from = date.Date, to = date.Date.AddDays(1);
             return Query(doctorId)
                 .Where(a => a.Date >= from && a.Date < to)
                 .OrderBy(a => a.Date)
-                .ThenBy(a => a.Doctor.FullName)
-                .ToList();
+                .ThenBy(a => a.Doctor.FullName);
         }
 
         /// <summary>
@@ -74,42 +80,40 @@ namespace PatientAppointments.Services
         /// day = null, year = null → барлық желтоқсандар;
         /// year берілсе → сол жылғы желтоқсан; day берілсе → желтоқсанның нақты күні.
         /// </summary>
-        public List<Appointment> GetDecember(int? year, int? day, int? doctorId)
+        public IQueryable<Appointment> GetDecember(int? year, int? day, int? doctorId)
         {
-            return Query(doctorId)
-                .Where(a => a.Date.Month == 12)
-                .Where(a => year == null || a.Date.Year == year)
-                .Where(a => day == null || a.Date.Day == day)
+            var query = Query(doctorId).Where(a => a.Date.Month == 12);
+            if (year != null) query = query.Where(a => a.Date.Year == year);
+            if (day != null) query = query.Where(a => a.Date.Day == day);
+
+            return query
                 .OrderBy(a => a.Date)
-                .ThenBy(a => a.Patient.FullName)
-                .ToList();
+                .ThenBy(a => a.Patient.FullName);
         }
 
         /// <summary>
-        /// 3-тапсырма. Қабылдау күндері бойынша сұрыптау (from–to аралығында, екеуі де міндетті емес).
+        /// 3-тапсырма. Қабылдау күндері бойынша сұрыптау — тек пайдаланушы жазған
+        /// from–to аралығындағы қабылдаулар.
         /// OrderBy — күні мен уақыты, ThenBy — дәрігер, ThenBy — пациент аты-жөні.
         /// </summary>
-        public List<Appointment> SortByDate(DateTime? from, DateTime? to, int? doctorId)
+        public IQueryable<Appointment> SortByDate(DateTime from, DateTime to, int? doctorId)
         {
-            DateTime? toExclusive = to?.Date.AddDays(1);
+            DateTime start = from.Date, end = to.Date.AddDays(1);
             return Query(doctorId)
-                .Where(a => from == null || a.Date >= from)
-                .Where(a => toExclusive == null || a.Date < toExclusive)
+                .Where(a => a.Date >= start && a.Date < end)
                 .OrderBy(a => a.Date)
                 .ThenBy(a => a.Doctor.FullName)
-                .ThenBy(a => a.Patient.FullName)
-                .ToList();
+                .ThenBy(a => a.Patient.FullName);
         }
 
         /// <summary>4-тапсырма. Белгілі бір күннен КЕЙІН (сол күн кірмейді) келген пациенттер.</summary>
-        public List<Appointment> GetAfterDate(DateTime date, int? doctorId)
+        public IQueryable<Appointment> GetAfterDate(DateTime date, int? doctorId)
         {
             DateTime nextDay = date.Date.AddDays(1);
             return Query(doctorId)
                 .Where(a => a.Date >= nextDay)
                 .OrderBy(a => a.Date)
-                .ThenBy(a => a.Patient.FullName)
-                .ToList();
+                .ThenBy(a => a.Patient.FullName);
         }
 
         // ---------------- Пациенттер және жаңа жазба ----------------
