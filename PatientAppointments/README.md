@@ -1,57 +1,44 @@
 # 8-практикалық жұмыс. Пациенттердің қабылдау күндерін бақылау
 
-**Мақсаты:** Емханадағы дәрігер қабылдау кестесін бақылау.
-**Қолданылатын LINQ операторлары:** `Where()`, `OrderBy()`, `ThenBy()`.
+**Мақсаты:** емханадағы дәрігер қабылдау кестесін бақылау.
+**LINQ операторлары:** `Where()`, `OrderBy()`, `ThenBy()`.
+**Дерекқор:** SQLite (`clinic.db`), Entity Framework Core 8 арқылы.
 
 ## Қалай ашу керек
 1. Visual Studio 2022 (.NET 8 SDK) орнатылған болуы керек.
-2. `PatientAppointments.sln` файлын екі рет басып ашыңыз.
-3. `F5` (немесе `Ctrl+F5`) басып іске қосыңыз.
+2. `PatientAppointments.sln` файлын ашыңыз.
+3. `F5` басыңыз. Бірінші рет NuGet пакеті (Microsoft.EntityFrameworkCore.Sqlite) интернеттен автоматты жүктеледі.
+4. Бірінші іске қосқанда `clinic.db` базасы өзі құрылып, деректермен толтырылады:
+   `PatientAppointments\bin\Debug\net8.0\clinic.db`.
+   Базаны DB Browser for SQLite бағдарламасымен ашып қарауға болады.
+
+## Дерекқор кестелері
+| Кесте | Өрістері |
+|---|---|
+| Doctors | Id, FullName, Specialty, Cabinet |
+| Patients | Id, FullName, Age, Phone |
+| Appointments | Id, Date, Complaint, PatientId → Patients, DoctorId → Doctors |
+
+Бастапқы деректер: 5 дәрігер, 35 пациент, 138 қабылдау (02.11.2026 – 29.01.2027).
+
+## Мәзір
+| № | Пункт | Не сұрайды |
+|---|---|---|
+| 1 | Барлық пациенттер тізімі | — |
+| 2 | Дәрігерлер және олардың пациенттері | дәрігердің нөмірі → тек сол дәрігердің пациенттері |
+| 3 | Белгілі бір күнде келген пациенттер | күн + дәрігер (0 — барлығы) |
+| 4 | Желтоқсан айындағы пациенттер | `барлығы` / жыл `2026` / күн `03.12.2026` + дәрігер |
+| 5 | Қабылдау күндері бойынша сұрыптау | қай күннен – қай күнге дейін + дәрігер |
+| 6 | Белгілі бір күннен кейін келгендер | күн + дәрігер (сол күннен КЕЙІНГІЛЕР) |
+| 7 | Жаңа пациентті қабылдауға жазу | дәрігер, пациент, күн/уақыт, шағым → базаға сақталады |
+| 8 | Дерекқор туралы / бастапқы күйге қайтару | — |
 
 ## Жоба құрылымы
 ```
-PatientAppointments.sln
 PatientAppointments/
- ├─ Models/Patient.cs                – Пациент класы
- ├─ Data/ClinicData.cs               – 15 пациенттің тестілік деректері
- ├─ Services/AppointmentService.cs   – LINQ сұраныстары (тапсырмалар)
- └─ Program.cs                       – Консольдік мәзір
+ ├─ Models/Models.cs                – Doctor, Patient, Appointment кластары
+ ├─ Data/ClinicContext.cs           – EF Core DbContext (SQLite)
+ ├─ Data/DbInitializer.cs           – базаны құру және толтыру
+ ├─ Services/AppointmentService.cs  – барлық LINQ сұраныстары
+ └─ Program.cs                      – консольдік мәзір
 ```
-
-## Тапсырмалар және шешімдер
-| № | Тапсырма | Әдіс | LINQ |
-|---|----------|------|------|
-| 1 | Белгілі бір күнде келген пациенттер | `GetByDate` | `Where` + `OrderBy` |
-| 2 | Желтоқсан айындағы пациенттер | `GetDecemberPatients` | `Where` + `OrderBy` |
-| 3 | Қабылдау күндері бойынша сұрыптау | `SortByAppointmentDate` | `OrderBy` + `ThenBy` + `ThenBy` |
-| 4 | Белгілі күннен кейін келгендер | `GetAfterDate` | `Where` + `OrderBy` + `ThenBy` |
-
-### Негізгі код
-```csharp
-// 1. Белгілі бір күн
-_patients.Where(p => p.AppointmentDate.Date == date.Date)
-         .OrderBy(p => p.AppointmentDate.TimeOfDay);
-
-// 2. Желтоқсан айы
-_patients.Where(p => p.AppointmentDate.Month == 12)
-         .OrderBy(p => p.AppointmentDate);
-
-// 3. Күндер бойынша сұрыптау
-_patients.OrderBy(p => p.AppointmentDate.Date)
-         .ThenBy(p => p.AppointmentDate.TimeOfDay)
-         .ThenBy(p => p.FullName);
-
-// 4. Белгілі күннен кейін
-_patients.Where(p => p.AppointmentDate.Date > date.Date)
-         .OrderBy(p => p.AppointmentDate)
-         .ThenBy(p => p.FullName);
-```
-
-## Тексеру мысалдары
-- 1-тапсырма: `03.12.2025` → 3 пациент
-- 2-тапсырма: `2025` → 10 пациент
-- 4-тапсырма: `15.12.2025` → 6 пациент
-
-## Қорытынды
-`Where()` операторы шарт бойынша сүзуге, `OrderBy()` негізгі сұрыптауға,
-`ThenBy()` қосымша (екінші, үшінші деңгейлі) сұрыптауға қолданылады.
