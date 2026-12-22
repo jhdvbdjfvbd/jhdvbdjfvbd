@@ -12,10 +12,10 @@ from shapely.geometry.polygon import orient
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 N = 128
-HANDLE_D, HANDLE_L = 33.0, 104.0
+HANDLE_D, HANDLE_L = 33.0, 154.0
 FLAG_W, FLAG_D, FLAG_H = 75.0, 70.0, 45.0
 HEAD_X, HEAD_Y, HEAD_H = 74.0, 76.0, 69.0
-SHOULDER = 36.0                    # flag rests here; flag top = 81, head = 81..150
+SHOULDER = 86.0                    # flag rests here; flag top = 131, head = 131..200
 PEG_R, FLAT, CLR = 14.0, 11.75, 0.25   # D-shaped peg keys flag and head; clearance per side
 SOCKET = HANDLE_L - SHOULDER - FLAG_H + 0.5
 SMALL_TEXT_TOP, THICKEN = 0.162, 0.09   # logo: height fraction of the small text, growth per side
@@ -36,9 +36,9 @@ def handle():
     # switch on the front (-y)
     slot = \
            CrossSection.circle(4, 48).translate((0, 5)) + CrossSection.circle(4, 48).translate((0, -5)) + CrossSection.square((8, 10), True)
-    ex = Manifold.extrude(slot, 6).rotate((90, 0, 0)).translate((0, -(R-1.4), 23))
+    ex = Manifold.extrude(slot, 6).rotate((90, 0, 0)).translate((0, -(R-1.4), SHOULDER-22))
     nub = CrossSection.square((5.6, 6), True)
-    nb = Manifold.extrude(nub, 3.2).rotate((90, 0, 0)).translate((0, -(R-3.0), 25))
+    nb = Manifold.extrude(nub, 3.2).rotate((90, 0, 0)).translate((0, -(R-3.0), SHOULDER-20))
     return m - ex + (nb ^ cyl(R, R, SHOULDER))
 
 def head():
@@ -173,7 +173,7 @@ if __name__ == "__main__":
     os.makedirs(f"{HERE}/stl", exist_ok=True)
     for n, m in PARTS.items(): m.export(f"{HERE}/stl/{n}.stl")
     write_3mf(f"{HERE}/1_handle_head_black.3mf", "Microphone 1: handle and head",
-        [("Base_handle", {"brim_type": "outer_only", "brim_width": "7"}, (75, 128), [("Base_handle", PARTS["Base_handle"], 2)]),
+        [("Base_handle", {"brim_type": "outer_only", "brim_width": "8"}, (75, 128), [("Base_handle", PARTS["Base_handle"], 2)]),
          ("Head", {}, (150, 128), [("Head", PARTS["Head"], 2)])])
     write_3mf(f"{HERE}/2_flag_logo.3mf", "Microphone 2: flag with logo",
         [("Flag_mektep_studia", {}, (128, 128), [("Flag_white", PARTS["Flag_white"], 1), ("Logo_black", PARTS["Flag_logo_black"], 2), ("Logo_yellow", PARTS["Flag_logo_yellow"], 3)])])
