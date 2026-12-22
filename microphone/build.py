@@ -1,16 +1,16 @@
 """Decorative microphone (handle, head, mic flag with logo). Units: mm.
 Usage: python build.py   -> writes STL parts and two Bambu Studio 3MF files next to this script.
-Needs: numpy trimesh manifold3d shapely fonttools
+Needs: numpy trimesh manifold3d shapely contourpy pillow
 """
 import math, os, zipfile
 import numpy as np, trimesh
 from manifold3d import Manifold, CrossSection
-from fontTools.ttLib import TTFont
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from PIL import Image
+from contourpy import contour_generator
+from shapely import Polygon, affinity, unary_union
+from shapely.geometry.polygon import orient
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FONT = "/usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf"
-if not os.path.exists(FONT): FONT = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
 N = 128
 HANDLE_D, HANDLE_L = 33.0, 104.0
 FLAG_W, FLAG_D, FLAG_H = 75.0, 70.0, 45.0
@@ -18,6 +18,7 @@ HEAD_X, HEAD_Y, HEAD_H = 74.0, 76.0, 69.0
 SHOULDER = 36.0                    # flag rests here; flag top = 81, head = 81..150
 PEG_R, FLAT, CLR = 14.0, 11.75, 0.25   # D-shaped peg keys flag and head; clearance per side
 SOCKET = HANDLE_L - SHOULDER - FLAG_H + 0.5
+SMALL_TEXT_TOP, THICKEN = 0.162, 0.09   # logo: height fraction of the small text, growth per side
 INLAY = 0.8                        # logo depth = 4 layers at 0.2
 
 def cyl(r1, r2, h, z=0.0): return Manifold.cylinder(h, r1, r2, N).translate((0, 0, z))
@@ -48,19 +49,21 @@ def head():
     # base disc -> 45-degree cone -> sphere (all printable without support)
     for z in np.linspace(-zc, zb, 12)[:-1]: prof.append((z, R/math.sqrt(2) - (zb - z), 0))
     for a in np.linspace(-math.pi/4, math.pi/2, nz)[:-1]: prof.append((R*math.sin(a), R*math.cos(a), a))
-    V, K = [], 40
+    V, RING = [], 0.92
     for z, r, a in prof:
         rr = math.hypot(z, r)
         for i in range(nt):
             t = 2*math.pi*i/nt
             # diamond grille from two spiral families in a conformal latitude coordinate
             lat = math.asin(max(-1, min(1, z/rr)))
-            v = math.asinh(math.tan(min(lat, 1.35)))
-            fade = max(0, min(1, (z + zc - 9)/2)) * max(0, min(1, (1.12 - lat)/0.05))
-            g = 0
+            v = math.asinh(math.tan(min(lat, 1.4)))
+            fade = max(0, min(1, (z + zc - 9)/2)) * max(0, min(1, (1.36 - lat)/0.03))
+            # coarser upper tier keeps the cells even near the pole; ring grooves separate the tiers
+            K = 40 if lat < RING else 20
+            g = max(0, 1 - abs(lat-RING)/0.022, 1 - abs(lat-1.33)/0.022)
             for s in (1, -1):
                 ph = (K*(t + s*v)/(2*math.pi)) % 1.0
-                g = max(g, max(0, 1 - abs(ph-0.5)/0.16))
+                g = max(g, 1 - abs(ph-0.5)/(0.16 if K == 40 else 0.11))
             d = 0.8*g*fade
             # keep the outermost points exactly at the nominal size
             k = (rr - d)/rr
@@ -82,25 +85,34 @@ def head():
     roof = dprism(r, FLAT+CLR, r, SOCKET) ^ cyl(r, 0.6, r-0.6, SOCKET)
     return b - sock - roof - cyl(r+0.8, r, 0.8)
 
-def text(s, width=None, height=None):
-    f = TTFont(FONT); gs, cm, hm = f.getGlyphSet(), f.getBestCmap(), f["hmtx"]
-    polys, x = [], 0
-    for ch in s:
-        g = cm[ord(ch)]; pen = DecomposingRecordingPen(gs); gs[g].draw(pen); cur, p0 = [], None
-        for op, a in pen.value:
-            if op == "moveTo": cur = [a[0]]
-            elif op == "lineTo": cur.append(a[0])
-            elif op == "curveTo":
-                p = [np.array(cur[-1], float)] + [np.array(q, float) for q in a]
-                for t in np.linspace(0, 1, 11)[1:]:
-                    cur.append(tuple((1-t)**3*p[0] + 3*(1-t)**2*t*p[1] + 3*(1-t)*t*t*p[2] + t**3*p[3]))
-            elif op == "qCurveTo": raise SystemExit("use an OTF font")
-            elif op in ("closePath", "endPath"): polys.append([(u+x, v) for u, v in cur])
-        x += hm[g][0]
-    c = CrossSection(polys)
-    x0, y0, x1, y1 = c.bounds()
-    k = width/(x1-x0) if width else height/(y1-y0)
-    return c.translate((-(x0+x1)/2, -(y0+y1)/2)).scale((k, k))
+def logo(width):
+    """Trace logo.png into (black, yellow) cross-sections, centred, with the given total width."""
+    im = Image.open(f"{HERE}/logo.png").convert("RGBA")
+    bg = Image.new("RGBA", im.size, "white"); bg.alpha_composite(im)
+    a = np.pad(np.asarray(bg.convert("RGB"), float)/255, ((2, 2), (2, 2), (0, 0)), constant_values=1)
+    R, Bl = a[::-1, :, 0], a[::-1, :, 2]
+    def trace(f, level):
+        rings = []
+        for l in contour_generator(z=f).lines(level):
+            if len(l) > 8 and Polygon(l).area > 12: rings.append(Polygon(l).simplify(0.35).buffer(0))
+        g = Polygon()
+        for r in sorted(rings, key=lambda r: -r.area): g = g.symmetric_difference(r)
+        return g
+    k, y = trace(1-R, 0.45), trace(R-Bl, 0.5)
+    y = y.difference(k)
+    x0, y0, x1, y1 = unary_union([k, y]).bounds
+    sc = width/(x1-x0)
+    # the small bottom line of text is thinner than one 0.42 mm extrusion: thicken only it
+    small = Polygon([(x0-9, y0-9), (x1+9, y0-9), (x1+9, y0+SMALL_TEXT_TOP*(y1-y0)), (x0-9, y0+SMALL_TEXT_TOP*(y1-y0))])
+    k = k.difference(small).union(k.intersection(small).buffer(THICKEN/sc))
+    def cs(g):
+        g = affinity.scale(affinity.translate(g, -(x0+x1)/2, -(y0+y1)/2), sc, sc, origin=(0, 0))
+        out = CrossSection()
+        for q in getattr(g, "geoms", [g]):
+            q = orient(q)
+            out += CrossSection([np.array(r.coords)[:-1] for r in (q.exterior, *q.interiors)])
+        return out
+    return cs(k), cs(y)
 
 def flag():
     c = 2.0
@@ -113,11 +125,11 @@ def flag():
     b = Manifold.hull_points(np.array(pts)).translate((0, 0, FLAG_H/2))
     b -= dprism(PEG_R+CLR, FLAT+CLR, FLAG_H+2, -1)
     # logo, drawn in the front view (x right, y up)
-    top = text("mektep", width=68).translate((0, 9.2))
-    pill = (CrossSection.square((68-13, 13), True) + CrossSection.circle(6.5, 96).translate((-27.5, 0)) + CrossSection.circle(6.5, 96).translate((27.5, 0))).translate((0, -11.8))
-    st = text("studia", height=8.2).translate((0, -11.8))
+    lk, ly = logo(68)
     def place(cs): return Manifold.extrude(cs, INLAY).rotate((90, 0, 0)).translate((0, -FLAG_D/2 + INLAY, FLAG_H/2))
-    black, yellow = place(top + (pill - st)), place(st)
+    black, yellow = place(lk), place(ly)
+    # same logo on the back face
+    black += black.rotate((0, 0, 180)); yellow += yellow.rotate((0, 0, 180))
     return b - black - yellow, black, yellow
 
 def tm(m):
